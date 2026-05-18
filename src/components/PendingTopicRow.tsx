@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { createNoteFromTopic } from '@/app/actions/create-note'
 import type { PendingTopic } from '@/domain/note'
 
 const CATEGORIES = [
@@ -13,14 +12,44 @@ const CATEGORIES = [
   'General',
 ]
 
+function toSlug(topic: string): string {
+  return topic
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+}
+
+function buildTemplate(topic: string, category: string): string {
+  const today = new Date().toISOString().split('T')[0]
+  return `---
+title: "${topic}"
+summary: ""
+category: "${category}"
+tags: []
+date: "${today}"
+links: []
+---
+
+## La idea central
+
+`
+}
+
 export function PendingTopicRow({ item }: { item: PendingTopic }) {
-  const [status, setStatus] = useState<'idle' | 'loading' | 'done'>('idle')
+  const [status, setStatus] = useState<'idle' | 'copied'>('idle')
   const [category, setCategory] = useState(CATEGORIES[0])
 
-  async function handleCreate() {
-    setStatus('loading')
-    await createNoteFromTopic(item.topic, category)
-    setStatus('done')
+  async function handleCopy() {
+    const slug = toSlug(item.topic)
+    const categoryDir = toSlug(category)
+    const template = buildTemplate(item.topic, category)
+    const full = `# Archivo: content/${categoryDir}/${slug}.md\n\n${template}`
+    await navigator.clipboard.writeText(full)
+    setStatus('copied')
+    setTimeout(() => setStatus('idle'), 2000)
   }
 
   return (
@@ -38,28 +67,28 @@ export function PendingTopicRow({ item }: { item: PendingTopic }) {
         </span>
       </div>
 
-      {status === 'done' ? (
-        <span className="text-xs text-emerald-400/80 shrink-0">Archivo creado</span>
-      ) : (
-        <div className="flex items-center gap-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-          <select
-            value={category}
-            onChange={e => setCategory(e.target.value)}
-            className="text-xs bg-white/5 border border-white/10 rounded-md px-2 py-1 text-white/60 focus:outline-none focus:border-[#7c83fd]/40"
-          >
-            {CATEGORIES.map(c => (
-              <option key={c} value={c} className="bg-[#0f1228]">{c}</option>
-            ))}
-          </select>
-          <button
-            onClick={handleCreate}
-            disabled={status === 'loading'}
-            className="text-xs px-3 py-1 rounded-md bg-[#7c83fd]/15 text-[#7c83fd] border border-[#7c83fd]/25 hover:bg-[#7c83fd]/25 transition-colors disabled:opacity-40"
-          >
-            {status === 'loading' ? '...' : 'Generar nota'}
-          </button>
-        </div>
-      )}
+      <div className="flex items-center gap-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+        <select
+          value={category}
+          onChange={e => setCategory(e.target.value)}
+          className="text-xs bg-white/5 border border-white/10 rounded-md px-2 py-1 text-white/60 focus:outline-none focus:border-[#7c83fd]/40"
+        >
+          {CATEGORIES.map(c => (
+            <option key={c} value={c} className="bg-[#0f1228]">{c}</option>
+          ))}
+        </select>
+        <button
+          onClick={handleCopy}
+          className="text-xs px-3 py-1 rounded-md border transition-colors"
+          style={
+            status === 'copied'
+              ? { background: 'rgba(52,211,153,0.12)', color: '#34d399', borderColor: 'rgba(52,211,153,0.3)' }
+              : { background: 'rgba(124,131,253,0.12)', color: '#7c83fd', borderColor: 'rgba(124,131,253,0.25)' }
+          }
+        >
+          {status === 'copied' ? 'Copiado ✓' : 'Copiar plantilla'}
+        </button>
+      </div>
     </div>
   )
 }
